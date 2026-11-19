@@ -198,7 +198,7 @@ class AstLoader {
         const parser = new Parser(text);
         // eslint-disable-next-line no-constant-condition
         while (true) {
-            const ret = parser.parseNextCommand();
+            const ret = parser.parseTopLevel();
             if (ret.errors !== false) {
                 this.errors.push(...parser.errors);
                 if (parser.hasFatalError) {

@@ -434,12 +434,12 @@ const ${varName} = await page.evaluate(() => document.getElementById("${id}").cl
             if (!page) {
                 return;
             }
-            await page.evaluate(id => {
-                const el = document.getElementById(id);
-                if (el) {
-                    el.remove();
-                }
-            }, id);
+            // await page.evaluate(id => {
+            //     const el = document.getElementById(id);
+            //     if (el) {
+            //         el.remove();
+            //     }
+            // }, id);
         },
     ];
 }
