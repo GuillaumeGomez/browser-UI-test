@@ -175,26 +175,30 @@ async function runInstruction(loadedInstruction, pages, extras) {
         '.callFunctionOn timed out. Increase the \'protocolTimeout\'',
         'Node is detached from document',
     ];
-    try {
-        await loadedInstruction(pages, extras);
-        return;
-    } catch (err) { // execution error
-        if (err.message && err.message.includes
-            && err.message.includes('Execution context was destroyed')
-        ) {
-            // Puppeteer error so this time we wait until the document is ready before trying
-            // again.
-            await pages[0].waitForFunction('document.readyState === "complete"');
-        } else if (err.message && err.message.includes
-            && knownErrors.some(e => err.message.includes(e))
-        ) {
-            // We retry I guess...?
-        } else {
-            // Not a context error because of navigation, throwing it again.
-            throw err;
+    // In total, we test the command three times (2 in the loop), one outside. Hopefully it will
+    // be enough to cover all cases...
+    for (let i = 0; i < 2; ++i) {
+        try {
+            await loadedInstruction(pages, extras);
+            return;
+        } catch (err) { // execution error
+            if (err.message && err.message.includes
+                && err.message.includes('Execution context was destroyed')
+            ) {
+                // Puppeteer error so this time we wait until the document is ready before trying
+                // again.
+                await pages[0].waitForFunction('document.readyState === "complete"');
+            } else if (err.message && err.message.includes
+                && knownErrors.some(e => err.message.includes(e))
+            ) {
+                // We retry I guess...?
+            } else {
+                // Not a context error because of navigation, throwing it again.
+                throw err;
+            }
         }
     }
-    // We give it another chance...
+    // We give it one last chance...
     await loadedInstruction(pages, extras);
 }
 
