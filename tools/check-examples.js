@@ -54,6 +54,7 @@ function checkContent(x, example, file, line, firstCommand) {
         context_parser.variables.set('window_height', 1);
         context_parser.variables.set('width', 1);
         context_parser.variables.set('height', 1);
+        context_parser.variables.set('x', 1);
         context_parser.variables.set('A_VARIABLE', 'a');
         context_parser.variables.set('DOC_PATH', './a');
         // Needed for `within-iframe` commands.
