@@ -85,83 +85,31 @@ function replaceVariables(elem, variables, functionArgs, forceVariableAsString, 
     return elem;
 }
 
-class CommandNode {
-    constructor(command, commandLine, ast, hasVariable, commandStart, text) {
-        this.commandName = command.toLowerCase();
-        this.line = commandLine;
-        this.ast = ast;
-        this.hasVariable = hasVariable;
-        this.commandStart = commandStart;
-        if (ast.length > 0) {
-            this.argsStart = ast[0].startPos;
-            this.argsEnd = ast[ast.length - 1].endPos;
-        } else {
-            this.argsStart = 0;
-            this.argsEnd = 0;
-        }
-        // Instead of writing `this.text = text`, we use the code below to prevent having `text`
-        // displayed in the console.
-        Object.defineProperty(this, 'text', {
-            enumerable: false,
-            configurable: false,
-            writable: false,
-            value: text,
-        });
-    }
-
-    getInferredAst(variables, functionArgs) {
-        // We clone the AST to not modify the original. And because it's JS, it's super annoying
-        // to do...
-        let inferred = [];
-        const errors = [];
-        if (!this.hasVariable) {
-            inferred = this.ast.map(e => e.clone());
-        } else {
-            for (const elem of this.ast) {
-                const e = replaceVariables(elem.clone(), variables, functionArgs, false, errors);
-                if (e !== null) {
-                    inferred.push(e);
-                }
+function getInferredAst(ast, variables, functionArgs) {
+    // We clone the AST to not modify the original. And because it's JS, it's super annoying
+    // to do...
+    let inferred = [];
+    const errors = [];
+    if (!ast.hasVariable()) {
+        inferred = ast.value.map(e => e.clone());
+    } else {
+        for (const elem of ast.value) {
+            const e = replaceVariables(elem.clone(), variables, functionArgs, false, errors);
+            if (e !== null) {
+                inferred.push(e);
             }
         }
-        if (errors.length === 0) {
-            const validation = new ExpressionsValidator(inferred, true, this.text);
-            if (validation.errors.length !== 0) {
-                errors.push(...validation.errors);
-            }
+    }
+    if (errors.length === 0) {
+        const validation = new ExpressionsValidator(inferred, true, ast.text);
+        if (validation.errors.length !== 0) {
+            errors.push(...validation.errors);
         }
-        return {
-            'ast': inferred,
-            'errors': errors,
-        };
     }
-
-    getOriginalCommand() {
-        let end = this.argsEnd;
-        if (end === 0) {
-            end = this.commandStart + this.commandName.length;
-            while (end < this.text.length && this.text[end] !== ':') {
-                end += 1;
-            }
-            if (end < this.text.length) {
-                // To go beyond the ':'.
-                end += 1;
-            }
-        }
-        return this.text.slice(this.commandStart, end);
-    }
-
-    clone() {
-        const n = new this.constructor(
-            this.commandName,
-            this.line,
-            this.ast.map(e => e.clone()),
-            this.hasVariable,
-            this.commandStart,
-            this.text,
-        );
-        return n;
-    }
+    return {
+        'ast': inferred,
+        'errors': errors,
+    };
 }
 
 class AstLoader {
@@ -270,6 +218,6 @@ class AstLoader {
 
 module.exports = {
     'AstLoader': AstLoader,
-    'CommandNode': CommandNode,
     'replaceVariables': replaceVariables,
+    'getInferredAst': getInferredAst,
 };

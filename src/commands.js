@@ -1,4 +1,4 @@
-const { AstLoader } = require('./ast.js');
+const { AstLoader, getInferredAst } = require('./ast.js');
 const process = require('process');
 const commands = require('./commands/all.js');
 const consts = require('./consts.js');
@@ -389,8 +389,11 @@ class ParserWithContext {
         if (context === null) {
             return null;
         }
-        const command = context.commands[context.currentCommand];
-        const inferred = command.getInferredAst(this.variables, context.functionArgs);
+        let command = context.commands[context.currentCommand];
+        while (command.isCondition()) {
+            ;
+        }
+        const inferred = getInferredAst(command, this.variables, context.functionArgs);
         if (inferred.errors.length !== 0) {
             return {
                 'filePath': context.filePath,
