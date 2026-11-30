@@ -466,6 +466,14 @@ class Element {
         return this.kind === 'operator' && ['+', '-', '/', '*', '%'].includes(this.value);
     }
 
+    isCondition() {
+        return this.kind === 'condition';
+    }
+
+    hasVariable() {
+        return false;
+    }
+
     clone() {
         return new this.constructor(
             this.kind, this.value, this.startPos, this.endPos, this.fullText, this.line, this.error,
@@ -510,6 +518,11 @@ class ExpressionElement extends Element {
         return this.value.map(v => v.getStringValue()).join('');
     }
 
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
+    }
+
+
     clone() {
         const elems = this.value.map(elem => elem.clone());
         return new this.constructor(
@@ -531,6 +544,10 @@ class TupleElement extends Element {
 
     displayInCode() {
         return '[' + this.value.map(e => e.displayInCode()).join(', ') + ']';
+    }
+
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
     }
 
     clone() {
@@ -555,6 +572,10 @@ class ArrayElement extends Element {
 
     displayInCode() {
         return '[' + this.value.map(e => e.displayInCode()).join(', ') + ']';
+    }
+
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
     }
 
     validate(checkVariables) {
@@ -617,6 +638,10 @@ class ObjectPathElement extends Element {
     getStringValue() {
         const content = this.value.map(v => `${v.displayInCode()}`).join(',');
         return `[${content}]`;
+    }
+
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
     }
 
     validate(checkVariables) {
@@ -684,6 +709,10 @@ class JsonElement extends Element {
         return '{' + p.join(', ') + '}';
     }
 
+    hasVariable() {
+        return this.value.some(elem => elem.key.hasVariable() || elem.value.hasVariable());
+    }
+
     clone() {
         const elems = this.value.map(elem => {
             return {'key': elem.key.clone(), 'value': elem.value.clone()};
@@ -711,6 +740,10 @@ class VariableElement extends Element {
         super('variable', value, startPos, endPos, fullText, line, error);
     }
 
+    hasVariable() {
+        return true;
+    }
+
     clone() {
         return new this.constructor(
             this.value, this.startPos, this.endPos, this.fullText, this.line, this.error,
@@ -727,7 +760,6 @@ class BlockElement extends Element {
         startPos,
         endPos,
         line,
-        hasVariable,
         error = null,
     ) {
         super(
@@ -741,7 +773,6 @@ class BlockElement extends Element {
         );
         this.blockCode = blockCode;
         this.blockLine = blockLine;
-        this.hasVariable = hasVariable;
     }
 
     getErrorText() {
@@ -753,6 +784,10 @@ class BlockElement extends Element {
         return this.blockCode;
     }
 
+    hasVariable() {
+        return this.elems.some(elem => elem.hasVariable());
+    }
+
     clone() {
         return new this.constructor(
             this.fullText,
@@ -762,7 +797,6 @@ class BlockElement extends Element {
             this.startPos,
             this.endPos,
             this.line,
-            this.hasVariable,
             this.error,
         );
     }
@@ -780,9 +814,9 @@ class ConditionElement extends Element {
         super(
             'condition',
             conditionName,
-            null, /* value */
-            null, /* start pos */
-            null, /* end pos */
+            null, // value
+            null, // start pos
+            null, // end pos
             fullText,
             line,
             error,
@@ -795,6 +829,10 @@ class ConditionElement extends Element {
     getErrorText() {
         // Because it'd be too long to display the full block.
         return `${this.conditionName} (${this.condExpr.getErrorText()}) { ... }`;
+    }
+
+    hasVariable() {
+        return this.block.some(elem => elem.hasVariable());
     }
 
     clone() {
@@ -820,8 +858,8 @@ class CommandElement extends Element {
         super(
             'command',
             commandArg,
-            null, /* startPos */
-            null, /* endPos */
+            null, // startPos
+            null, // endPos
             fullText,
             line,
             error,
@@ -832,6 +870,10 @@ class CommandElement extends Element {
     getErrorText() {
         // Because it'd be too long to display the full block.
         return `${this.commandName}: ${this.value}`;
+    }
+
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
     }
 
     clone() {
@@ -881,7 +923,6 @@ class Parser {
         this.commandLine = 1;
         this.command = null;
         this.hasFatalError = false;
-        this.hasVariable = false;
         this.commandStart = 0;
         this.checkObjectPath = true;
     }
@@ -933,13 +974,7 @@ class Parser {
         return false;
     }
 
-    parseTopLevel(endChars = null, pushTo = null) {
-        if (pushTo === null) {
-            this.elems = [];
-            pushTo = this.elems;
-            this.errors = [];
-        }
-
+    parseTopLevel(endChars = null) {
         let command = null;
         let start;
 
@@ -1054,16 +1089,15 @@ class Parser {
                     'finished': true,
                 };
             }
-            return this.parseCommand(endChars, pushTo, command, line);
+            return this.parseCommand(endChars, command, line);
         } else {
-            return this.parseCondition(start, pushTo, command, line);
+            return this.parseCondition(start, command, line);
         }
     }
 
-    parseCommand(start, endChars, pushTo, commandName, commandLine) {
+    parseCommand(start, endChars, commandName, commandLine) {
         const nbErrors = this.errors.length;
         this.hasFatalError = false;
-        this.hasVariable = false;
         // First, we skip all unneeded characters...
         this.skipWhiteSpaceCharacters();
         this.commandLine = commandLine;
@@ -1094,9 +1128,6 @@ class Parser {
             this.text.substring(start, this.pos + 1),
             commandLine,
         );
-        if (pushTo !== null) {
-            this.push(elem, pushTo);
-        }
         return {
             'ast': elem,
             'errors': this.errors.length !== nbErrors || this.hasFatalError,
@@ -1104,31 +1135,32 @@ class Parser {
         };
     }
 
-    parseCondition(start, pushTo, conditionName, start, conditionLine) {
+    parseCondition(start, conditionName, conditionLine) {
         const name = conditionName.split(' ').filter(s => s.length > 0).join(' ');
         const conds = ['if', 'else if', 'else'];
 
         if (!conds.includes(name)) {
             this.setParserError(`Unexpected \`(\` after \`${conditionName}\``, true);
             return {
-                'errors': false,
+                'errors': true,
                 'finished': true,
             };
         }
         const condExpr = [];
         const nbErrors = this.errors.length;
+        // FIXME: Use an object with default values for its fields because it's super ugly.
         this.parse(
-            endChars = [')'],
-            pushTo = condExpr,
-            separator = null,
-            extra = '',
-            exclude = null,
-            stopAtFirstError = true,
+            [')'], // endChars
+            condExpr, // pushTo
+            null, // separator
+            '', // extra
+            null, // exclude
+            true, // stopAtFirstError
         );
         if (this.errors.length > nbErrors) {
             this.setParserError(this.errors[this.errors.length - 1], true);
             return {
-                'errors': false,
+                'errors': true,
                 'finished': true,
             };
         }
@@ -1137,7 +1169,7 @@ class Parser {
         if (this.errors.length > nbErrors) {
             this.setParserError(this.errors[this.errors.length - 1], true);
             return {
-                'errors': false,
+                'errors': true,
                 'finished': true,
             };
         }
@@ -1148,9 +1180,6 @@ class Parser {
             this.text.substring(start, this.pos + 1),
             conditionLine,
         );
-        if (pushTo !== null) {
-            this.push(elem, pushTo);
-        }
         return {
             'ast': elem,
             'finished': false,
@@ -1746,9 +1775,6 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
     }
 
     parseBlock(startPos, pushTo = null) {
-        // To prevent cyclic import.
-        const { CommandNode } = require('./ast.js');
-
         const line = this.currentLine;
         let error = null;
 
@@ -1782,14 +1808,12 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
         // the `block` content.
         const commandNodes = [];
         const command = this.command;
-        const hasVariable = this.hasVariable;
         const blockStart = this.pos;
         const nbErrors = this.errors.length;
         const hasFatalError = this.hasFatalError;
         this.hasFatalError = false;
         while (c !== '}') {
-            const elems = [];
-            const ret = this.parseTopLevel(['}'], elems);
+            const ret = this.parseTopLevel(['}']);
             if (ret.errors !== false) {
                 error = this.errors[this.errors.length - 1].message;
                 if (this.hasFatalError) {
@@ -1804,14 +1828,7 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
                 }
                 break;
             } else {
-                commandNodes.push(new CommandNode(
-                    this.command.getRaw(),
-                    this.commandLine,
-                    elems,
-                    this.hasVariable,
-                    this.commandStart,
-                    this.text,
-                ));
+                commandNodes.push(ret.ast);
             }
             this.skipWhiteSpaceCharacters();
             c = this.getCurrentChar();
@@ -1839,7 +1856,6 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
                 startPos,
                 this.pos,
                 line,
-                this.hasVariable,
                 error,
             ),
             pushTo,
@@ -1847,7 +1863,6 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
 
         // We set back the values before the `block` parsing.
         this.command = command;
-        this.hasVariable = hasVariable;
         this.hasFatalError = hasFatalError || this.hasFatalError;
     }
 
@@ -1956,9 +1971,6 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
     }
 
     push(e, pushTo) {
-        if (e instanceof VariableElement) {
-            this.hasVariable = true;
-        }
         this.getPushTo(pushTo).push(e);
     }
 
@@ -2432,4 +2444,5 @@ module.exports = {
     'StringElement': StringElement,
     'UnknownElement': UnknownElement,
     'VariableElement': VariableElement,
+    'addErrorTo': addErrorTo,
 };

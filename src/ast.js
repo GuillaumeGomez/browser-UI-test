@@ -1,4 +1,5 @@
 const {
+    addErrorTo,
     cleanString,
     Element,
     ExpressionsValidator,
@@ -211,27 +212,7 @@ class AstLoader {
             } else if (ret.finished === true) {
                 break;
             } else {
-                const cmd = parser.command.getRaw();
-                if (['else-if', 'else'].includes(cmd)) {
-                    const lastCommand = this.commands.length === 0 ?
-                        '' : this.commands[this.commands.length - 1].commandName;
-                    if (!['if', 'else-if'].includes(lastCommand)) {
-                        this.errors.push(makeError(
-                            `\`${cmd}\` command must be preceded by an \`if\` or an \
-\`else-if\` command`,
-                            ret.commandLine,
-                        ));
-                        return;
-                    }
-                }
-                this.commands.push(new CommandNode(
-                    cmd,
-                    ret.commandLine,
-                    parser.elems,
-                    parser.hasVariable,
-                    parser.commandStart,
-                    text,
-                ));
+                this.commands.push(ret.ast);
             }
         }
         if (this.absolutePath !== null) {
@@ -240,6 +221,46 @@ class AstLoader {
                 'errors': this.errors,
             });
         }
+        this.validateAst(this.commands);
+    }
+
+    validateAst(commands) {
+        if (this.errors.length !== 0) {
+            return false;
+        }
+        for (let i = 0; i < commands.length; ++i) {
+            const node = commands[i];
+            if (!node.isCondition()) {
+                continue;
+            }
+
+            if (node.conditionName !== 'if') {
+                addErrorTo(
+                    `Expected command or \`if\`, found \`${node.conditionName}\``,
+                    node.line,
+                    true,
+                    this.errors,
+                );
+                return false;
+            }
+            if (!this.validateAst(node.block)) {
+                return false;
+            }
+            // Because the parent loop does `++i`, we increase `i` only for conditions, hence the
+            // `+ 1` everywhere.
+            for (; i + 1 < commands.length; ++i) {
+                const cond = commands[i + 1];
+                if (!this.validateAst(cond.block)) {
+                    return false;
+                }
+                if (cond.conditionName === 'else') {
+                    // In this case, the next condition can only be `if` so we stop the current loop
+                    // to have the `if` check from above.
+                    break;
+                }
+            }
+        }
+        return true;
     }
 
     hasErrors() {
