@@ -15,6 +15,7 @@ const {
     plural,
     sleep,
     waitForConditionTrue,
+    loadContent,
 } = require('./utils.js');
 const consts = require('./consts.js');
 const { Options } = require('./options.js');
@@ -22,7 +23,6 @@ const { Logs, convertMessageFromJson } = require('./logs.js');
 const { EOL } = require('os');
 const process = require('process');
 const path = require('path');
-const Module = require('module');
 const readline = require('readline-sync');
 
 const CODE_WRAPPER = `module.exports.f = async function(pages, arg){
@@ -50,13 +50,10 @@ class ConfigError extends Error {
     }
 }
 
-function loadContent(content) {
-    const m = new Module();
-    m.paths = [__dirname];
-    m._compile(`${CODE_WRAPPER}
+function loadInstruction(content) {
+    return loadContent(`${CODE_WRAPPER}
 ${content}
-};`, __dirname);
-    return m.exports.f;
+};`).f;
 }
 
 function comparePixels(img1, img2, logs, currentFile) {
@@ -140,7 +137,7 @@ async function screenshot(extras, filename, selector, pages, logs) {
     for (const instruction of data.instructions) {
         let loadedInstruction;
         try {
-            loadedInstruction = loadContent(instruction);
+            loadedInstruction = loadInstruction(instruction);
         } catch (error) { // parsing error
             screenshot_error = error;
             break;
@@ -386,7 +383,7 @@ async function runAllCommands(loaded, logs, options, browser) {
                 logs.debug(fileInfo, `EXECUTING${line_s} "${instruction}"`);
                 let loadedInstruction;
                 try {
-                    loadedInstruction = loadContent(instruction);
+                    loadedInstruction = loadInstruction(instruction);
                 } catch (error) { // parsing error
                     logs.error(fileInfo, `output:${EOL}}${error.message}`);
                     logs.debug(

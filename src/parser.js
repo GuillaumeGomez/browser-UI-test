@@ -467,7 +467,7 @@ class Element {
     }
 
     isCondition() {
-        return this.kind === 'condition';
+        return this.kind === 'condition' || this.kind === 'conditions';
     }
 
     hasVariable() {
@@ -785,7 +785,7 @@ class BlockElement extends Element {
     }
 
     hasVariable() {
-        return this.elems.some(elem => elem.hasVariable());
+        return this.value.some(elem => elem.hasVariable());
     }
 
     clone() {
@@ -813,7 +813,10 @@ class ConditionElement extends Element {
     ) {
         super(
             'condition',
-            conditionName,
+            // I voluntarily put the condition expression here so in `getInferredAst`,
+            // since we iterate on `ast.value` and call on each `replaceVariables`, it
+            // works without needing extra work. Although it's super ugly.
+            condExpr,
             null, // value
             null, // start pos
             null, // end pos
@@ -828,7 +831,7 @@ class ConditionElement extends Element {
 
     getErrorText() {
         // Because it'd be too long to display the full block.
-        return `${this.conditionName} (${this.condExpr.getErrorText()}) { ... }`;
+        return `${this.conditionName} (${this.condExpr.getErrorText()}) {\n    ...\n}`;
     }
 
     hasVariable() {
@@ -842,6 +845,40 @@ class ConditionElement extends Element {
             this.block.clone(),
             this.fullText,
             this.line,
+            this.error,
+        );
+    }
+}
+
+// This class exists to make my life easier when handling conditions manually.
+class ConditionsElement extends Element {
+    constructor(
+        conditions,
+        error = null,
+    ) {
+        super(
+            'conditions',
+            conditions,
+            null, // value
+            null, // start pos
+            null, // end pos
+            conditions.map(e => e.fullText).join(' '),
+            conditions[0].line,
+            error,
+        );
+    }
+
+    getErrorText() {
+        return this.value.map(cond => cond.getErrorText()).join(' ');
+    }
+
+    hasVariable() {
+        return this.value.some(elem => elem.hasVariable());
+    }
+
+    clone() {
+        return new this.constructor(
+            this.conditions.map(c => c.clone()),
             this.error,
         );
     }
@@ -879,7 +916,7 @@ class CommandElement extends Element {
     clone() {
         return new this.constructor(
             this.commandName,
-            this.value.clone(),
+            this.value.map(elem => elem.clone()),
             this.fullText,
             this.line,
             this.error,
@@ -990,28 +1027,33 @@ class Parser {
                 if (tmp.length !== 0) {
                     this.setParserError('Unexpected `/`', true);
                     return {
-                        'errors': false,
+                        'errors': [this.errors[this.errors.length - 1]],
                         'finished': true,
                     };
                 }
-            } else if (c === '\n') {
-                foundBackline = true;
             } else if (isWhiteSpace(c)) {
                 // Do nothing.
             } else if (isLetter(c)) {
                 start = this.pos;
                 this.commandStart = this.pos;
                 this.parseIdent(tmp, ['-', ' ']);
-                command = tmp.pop().trim();
+                command = tmp.pop();
+                if (command.kind !== 'ident') {
+                    this.setParserError(`Unexpected \`${command.getRaw()}\``, true);
+                    return {
+                        'errors': [this.errors[this.errors.length - 1]],
+                        'finished': true,
+                    };
+                }
             } else if (endChars !== null && endChars.includes(c)) {
                 return {
-                    'errors': false,
+                    'errors': [],
                     'finished': true,
                 };
             } else {
                 this.setParserError(`Unexpected ${showChar(c)}`, true);
                 return {
-                    'errors': false,
+                    'errors': [this.errors[this.errors.length - 1]],
                     'finished': true,
                 };
             }
@@ -1020,7 +1062,7 @@ class Parser {
 
         if (command === null && this.pos >= this.text.length) {
             return {
-                'errors': false,
+                'errors': [],
                 'finished': true,
             };
         }
@@ -1043,10 +1085,12 @@ class Parser {
                 if (tmp.length !== 0) {
                     this.setParserError('Unexpected `/`', true);
                     return {
-                        'errors': false,
+                        'errors': [this.errors[this.errors.length - 1]],
                         'finished': true,
                     };
                 }
+            } else if (c === '\n') {
+                foundBackline = true;
             } else if (isWhiteSpace(c)) {
                 // Do nothing...
             } else if (c === ':' || c === '(') {
@@ -1058,7 +1102,7 @@ class Parser {
                     true,
                 );
                 return {
-                    'errors': false,
+                    'errors': [this.errors[this.errors.length - 1]],
                     'finished': true,
                 };
             }
@@ -1067,7 +1111,7 @@ class Parser {
         if (!stop) {
             this.setParserError(`Unexpected end (after \`${command.getRaw()}\`)`, true);
             return {
-                'errors': false,
+                'errors': [this.errors[this.errors.length - 1]],
                 'finished': true,
             };
         }
@@ -1075,62 +1119,71 @@ class Parser {
             if (foundBackline) {
                 this.setParserError('Unexpected backline between command name and `:`', true);
                 return {
-                    'errors': true,
+                    'errors': [this.errors[this.errors.length - 1]],
                     'finished': true,
                 };
-            } else if (command.includes(' ')) {
-                const extra = command.split(' ').filter(s => s.length > 0)[1];
+            } else if (command.getRaw().includes(' ')) {
+                const extra = command.getRaw().split(' ').filter(s => s.length > 0)[1];
                 this.setParserError(
                     `Unexpected \`${extra}\` (after \`${command.getRaw()})\``,
                     true,
                 );
                 return {
-                    'errors': true,
+                    'errors': [this.errors[this.errors.length - 1]],
                     'finished': true,
                 };
             }
-            return this.parseCommand(endChars, command, line);
+            return this.parseCommand(start, endChars, command, line);
         } else {
-            return this.parseCondition(start, command, line);
+            return this.parseCondition(start, command.getRaw(), line);
         }
     }
 
-    parseCommand(start, endChars, commandName, commandLine) {
+    parseCommand(start, endChars, command, commandLine) {
+        const colonPos = this.pos;
         const nbErrors = this.errors.length;
         this.hasFatalError = false;
-        // First, we skip all unneeded characters...
-        this.skipWhiteSpaceCharacters();
         this.commandLine = commandLine;
-        this.command = commandName;
+        this.command = command;
         const order = this.command.getRaw().toLowerCase();
         if (!Object.prototype.hasOwnProperty.call(this.orders, order)) {
             this.setParserError(`Unknown command "${order}"`, false);
             return {
-                'errors': true,
+                'errors': this.errors.slice(nbErrors),
                 'finished': true,
             };
         }
         if (endChars === null) {
             endChars = ['\n'];
+        } else if (!endChars.includes('\n')) {
+            endChars.push('\n');
         }
         // Now that we have the command, let's get its arguments!
         const args = [];
-        this.parse(endChars, args);
-        if (this.errors.length === nbErrors) {
+        this.parse(
+            endChars, // endChars
+            args, // pushTo
+            null, // separator
+            '', // extra
+            null, // exclude
+            true, // stopAtFirstError
+        );
+        if (!this.hasFatalError && this.errors.length === nbErrors) {
             const validator = new ExpressionsValidator(args, false, this.text);
             this.errors.push(...validator.errors);
             this.hasFatalError = validator.hasFatalError;
         }
 
         const elem = new CommandElement(
-            commandName,
+            this.command.getRaw(),
             args,
-            this.text.substring(start, this.pos + 1),
+            this.text.substring(start, args.length > 0 ? args[args.length - 1].endPos : colonPos),
             commandLine,
+            this.errors.length === nbErrors ? null : this.errors[nbErrors],
         );
         return {
             'ast': elem,
-            'errors': this.errors.length !== nbErrors || this.hasFatalError,
+            'errors': this.errors.slice(nbErrors),
             'finished': false,
         };
     }
@@ -1138,16 +1191,16 @@ class Parser {
     parseCondition(start, conditionName, conditionLine) {
         const name = conditionName.split(' ').filter(s => s.length > 0).join(' ');
         const conds = ['if', 'else if', 'else'];
+        const nbErrors = this.errors.length;
 
         if (!conds.includes(name)) {
             this.setParserError(`Unexpected \`(\` after \`${conditionName}\``, true);
             return {
-                'errors': true,
+                'errors': this.errors.slice(nbErrors),
                 'finished': true,
             };
         }
         const condExpr = [];
-        const nbErrors = this.errors.length;
         // FIXME: Use an object with default values for its fields because it's super ugly.
         this.parse(
             [')'], // endChars
@@ -1160,7 +1213,7 @@ class Parser {
         if (this.errors.length > nbErrors) {
             this.setParserError(this.errors[this.errors.length - 1], true);
             return {
-                'errors': true,
+                'errors': this.errors.slice(nbErrors),
                 'finished': true,
             };
         }
@@ -1169,7 +1222,7 @@ class Parser {
         if (this.errors.length > nbErrors) {
             this.setParserError(this.errors[this.errors.length - 1], true);
             return {
-                'errors': true,
+                'errors': this.errors.slice(nbErrors),
                 'finished': true,
             };
         }
@@ -1182,6 +1235,7 @@ class Parser {
         );
         return {
             'ast': elem,
+            'errors': [],
             'finished': false,
         };
     }
@@ -1814,12 +1868,15 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
         this.hasFatalError = false;
         while (c !== '}') {
             const ret = this.parseTopLevel(['}']);
-            if (ret.errors !== false) {
+            if (ret.errors.length !== 0) {
                 error = this.errors[this.errors.length - 1].message;
                 if (this.hasFatalError) {
                     break;
                 }
-            } else if (ret.finished === true) {
+            } else if (ret.ast !== undefined) {
+                commandNodes.push(ret.ast);
+            }
+            if (ret.finished === true) {
                 this.skipWhiteSpaceCharacters();
                 c = this.getCurrentChar();
                 if (c !== '}') {
@@ -1827,8 +1884,6 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
                     this.setParserError(error, true);
                 }
                 break;
-            } else {
-                commandNodes.push(ret.ast);
             }
             this.skipWhiteSpaceCharacters();
             c = this.getCurrentChar();
@@ -2445,4 +2500,5 @@ module.exports = {
     'UnknownElement': UnknownElement,
     'VariableElement': VariableElement,
     'addErrorTo': addErrorTo,
+    'ConditionsElement': ConditionsElement,
 };

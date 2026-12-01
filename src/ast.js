@@ -9,6 +9,7 @@ const {
     Parser,
     StringElement,
     VariableElement,
+    ConditionsElement,
 } = require('./parser.js');
 const utils = require('./utils');
 const path = require('path');
@@ -148,8 +149,8 @@ class AstLoader {
         // eslint-disable-next-line no-constant-condition
         while (true) {
             const ret = parser.parseTopLevel();
-            if (ret.errors !== false) {
-                this.errors.push(...parser.errors);
+            if (ret.errors.length !== 0) {
+                this.errors.push(...ret.errors);
                 if (parser.hasFatalError) {
                     // Only stop parsing if we encounter a fatal error.
                     break;
@@ -157,10 +158,11 @@ class AstLoader {
                 // The errors will be kept so it's fine to not store all commands node since we
                 // will abort before trying to run them. However, we still want to get all parser
                 // errors so we continue.
-            } else if (ret.finished === true) {
-                break;
-            } else {
+            } else if (ret.ast !== undefined) {
                 this.commands.push(ret.ast);
+            }
+            if (ret.finished === true) {
+                break;
             }
         }
         if (this.absolutePath !== null) {
@@ -194,19 +196,31 @@ class AstLoader {
             if (!this.validateAst(node.block)) {
                 return false;
             }
-            // Because the parent loop does `++i`, we increase `i` only for conditions, hence the
-            // `+ 1` everywhere.
-            for (; i + 1 < commands.length; ++i) {
-                const cond = commands[i + 1];
+            // Time to merge all conditions of this level into one `ConditionsElement`.
+            let start = i + 1;
+
+            for (; start < commands.length; ++start) {
+                const cond = commands[start];
                 if (!this.validateAst(cond.block)) {
                     return false;
                 }
-                if (cond.conditionName === 'else') {
-                    // In this case, the next condition can only be `if` so we stop the current loop
-                    // to have the `if` check from above.
-                    break;
+                if (cond.conditionName === 'else if') {
+                    // Nothing to see here, moving on.
+                    continue;
+                } else if (cond.conditionName !== 'if') {
+                    // Shouldn't be grouped in the same condition group! So we go back to the
+                    // previous condition item.
+                    start -= 1;
                 }
+                // In this case, the next condition can only be `if` so we stop the current loop
+                // to have the `if` check from above.
+                break;
+                // `else if` -> we continue
             }
+            // FIXME: ensure the replacement of all condition elements with one conditions work
+            // as expected.
+            const conditions = commands.splice(i, start - i + 1);
+            commands.splice(i, 0, new ConditionsElement(conditions));
         }
         return true;
     }

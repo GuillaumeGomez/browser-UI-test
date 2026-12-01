@@ -1,8 +1,9 @@
 const { AstLoader, getInferredAst } = require('./ast.js');
 const process = require('process');
 const commands = require('./commands/all.js');
+const { validator } = require('./validator.js');
 const consts = require('./consts.js');
-const { stripCommonPathsPrefix } = require('./utils.js');
+const { stripCommonPathsPrefix, hasError, loadContent } = require('./utils.js');
 
 const ORDERS = {
     'assert': commands.parseAssert,
@@ -367,31 +368,102 @@ class ParserWithContext {
         };
     }
 
+    runCondition(condition, context) {
+        const inferred = getInferredAst(condition, this.variables, context.functionArgs);
+        if (inferred.errors.length !== 0) {
+            return {
+                'errors': inferred.errors,
+            };
+        }
+        const ret = validator(this,
+            {
+                kind: 'tuple',
+                elements: [
+                    {
+                        kind: 'boolean',
+                    },
+                    {
+                        kind: 'block',
+                    },
+                ],
+            },
+        );
+        if (hasError(ret)) {
+            return {
+                'errors': [ret.error],
+            };
+        }
+        const tuple = ret.value.entries;
+        const result = loadContent(`\
+const { compareArrayLike, compareJson } = require('command-helpers.js');
+
+function interpreted() {
+    return ${tuple[0].value.value};
+}`).interpred();
+        return {
+            conditionEvaluation: result,
+        };
+    }
+
+    handleCondition(context, command) {
+        // This is a `ConditionsElement`, so it contains all the chained conditions for this
+        // condition "block".
+        for (const cond of context.value) {
+            // We always enter with an `if` condition.
+            const ret = this.runCondition(cond.condExpr, context);
+            if (ret.errors) {
+                return ret;
+            } else if (ret.conditionEvaluation) {
+                this.pushNewContext({
+                    'ast': command.block,
+                    'commands': command.block,
+                    'currentCommand': 0,
+                    'functionArgs': new Map(),
+                    'ignoreParentBacktrace': true,
+                    'filePath': context.filePath,
+                });
+                return {};
+            }
+        }
+        // No condition matched so we increase the current command count.
+        this.increase_context_pos();
+        return {};
+    }
+
     get_next_command(pages, increasePos = true) {
+        let command;
         let context = this.get_current_context();
-        while (context !== null && context.currentCommand >= context.commands.length) {
-            const prevContext = this.contexts.pop();
-            if (prevContext.dropCallback !== undefined) {
-                prevContext.dropCallback(pages);
+
+        while (true) {
+            while (context !== null && context.currentCommand >= context.commands.length) {
+                const prevContext = this.contexts.pop();
+                if (prevContext.dropCallback !== undefined) {
+                    prevContext.dropCallback(pages);
+                }
+                context = this.get_current_context();
+                if (context !== null) {
+                    context.currentCommand += 1;
+                }
+                if (prevContext.dropInstructions !== undefined) {
+                    return {
+                        'instructions': prevContext.dropInstructions,
+                        'line': null,
+                        'filePath': prevContext.filePath,
+                    };
+                }
             }
-            context = this.get_current_context();
-            if (context !== null) {
-                context.currentCommand += 1;
+            if (context === null) {
+                return null;
             }
-            if (prevContext.dropInstructions !== undefined) {
-                return {
-                    'instructions': prevContext.dropInstructions,
-                    'line': null,
-                    'filePath': prevContext.filePath,
-                };
+            command = context.commands[context.currentCommand];
+            if (command.isCondition()) {
+                const ret = this.handleCondition(context, command);
+                if (ret.errors !== undefined) {
+                    return ret;
+                }
+            } else {
+                break;
             }
-        }
-        if (context === null) {
-            return null;
-        }
-        let command = context.commands[context.currentCommand];
-        while (command.isCondition()) {
-            ;
         }
         const inferred = getInferredAst(command, this.variables, context.functionArgs);
         if (inferred.errors.length !== 0) {
@@ -424,7 +496,7 @@ class ParserWithContext {
         if (command === null) {
             return '';
         }
-        return command.getOriginalCommand();
+        return command.fullText;
     }
 }
 
