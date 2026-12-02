@@ -807,6 +807,7 @@ class ConditionElement extends Element {
         conditionName,
         condExpr,
         block,
+        startPos,
         fullText,
         line,
         error = null,
@@ -817,9 +818,8 @@ class ConditionElement extends Element {
             // since we iterate on `ast.value` and call on each `replaceVariables`, it
             // works without needing extra work. Although it's super ugly.
             condExpr,
-            null, // value
-            null, // start pos
-            null, // end pos
+            startPos,
+            block.endPos,
             fullText,
             line,
             error,
@@ -859,9 +859,8 @@ class ConditionsElement extends Element {
         super(
             'conditions',
             conditions,
-            null, // value
-            null, // start pos
-            null, // end pos
+            conditions[0].startPos,
+            conditions[conditions.length - 1].endPos,
             conditions.map(e => e.fullText).join(' '),
             conditions[0].line,
             error,
@@ -1093,7 +1092,7 @@ class Parser {
                 foundBackline = true;
             } else if (isWhiteSpace(c)) {
                 // Do nothing...
-            } else if (c === ':' || c === '(') {
+            } else if (':({'.includes(c)) {
                 // Either a condition or a command.
                 stop = true;
             } else {
@@ -1201,21 +1200,27 @@ class Parser {
             };
         }
         const condExpr = [];
-        // FIXME: Use an object with default values for its fields because it's super ugly.
-        this.parse(
-            [')'], // endChars
-            condExpr, // pushTo
-            null, // separator
-            '', // extra
-            null, // exclude
-            true, // stopAtFirstError
-        );
-        if (this.errors.length > nbErrors) {
-            this.setParserError(this.errors[this.errors.length - 1], true);
-            return {
-                'errors': this.errors.slice(nbErrors),
-                'finished': true,
-            };
+        if (name !== 'else') {
+            // FIXME: Use an object with default values for its fields because it's super ugly.
+            this.parse(
+                [')'], // endChars
+                condExpr, // pushTo
+                null, // separator
+                '', // extra
+                null, // exclude
+                true, // stopAtFirstError
+            );
+            if (this.errors.length > nbErrors) {
+                this.setParserError(this.errors[this.errors.length - 1], true);
+                return {
+                    'errors': this.errors.slice(nbErrors),
+                    'finished': true,
+                };
+            }
+            this.pos += 1; // We move beyond the `)`.
+        } else {
+            // We go back to the `{`.
+            this.pos -= 1;
         }
         const block = [];
         this.parseBlock(this.pos, block);
@@ -1226,10 +1231,12 @@ class Parser {
                 'finished': true,
             };
         }
+        this.pos += 1; // We move beyond the `}`.
         const elem = new ConditionElement(
-            conditionName,
+            name,
             condExpr,
             block,
+            start,
             this.text.substring(start, this.pos + 1),
             conditionLine,
         );

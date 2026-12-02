@@ -207,7 +207,7 @@ class AstLoader {
                 if (cond.conditionName === 'else if') {
                     // Nothing to see here, moving on.
                     continue;
-                } else if (cond.conditionName !== 'if') {
+                } else if (cond.conditionName === 'if') {
                     // Shouldn't be grouped in the same condition group! So we go back to the
                     // previous condition item.
                     start -= 1;
