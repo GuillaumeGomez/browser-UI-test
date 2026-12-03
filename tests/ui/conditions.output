@@ -6,4 +6,8 @@ conditions... FAILED
 [ERROR] line 40: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
 [ERROR] line 44: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
 [ERROR] line 53: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
+[ERROR] line 67
+    at `tests/ui/conditions.goml` line 60: The following errors happened: [`1` isn't equal to `3`]: for command `assert-variable: (f, "3")`
+[ERROR] line 67
+    at `tests/ui/conditions.goml` line 62: The following errors happened: [`1` isn't equal to `2`]: for command `assert-variable: (f, "2")`
 <= doc-ui tests done: 0 succeeded, 1 failed, 0 filtered out

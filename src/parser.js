@@ -470,6 +470,10 @@ class Element {
         return this.kind === 'condition' || this.kind === 'conditions';
     }
 
+    isCommand() {
+        return this.kind === 'command';
+    }
+
     hasVariable() {
         return false;
     }
@@ -543,6 +547,7 @@ class TupleElement extends Element {
     }
 
     displayInCode() {
+        // We need to use `[]` and not `()` because JS doesn't have tuples.
         return '[' + this.value.map(e => e.displayInCode()).join(', ') + ']';
     }
 
@@ -846,8 +851,9 @@ class ConditionElement extends Element {
     clone() {
         return new this.constructor(
             this.conditionName,
-            this.condExpr.clone(),
+            this.condExpr.map(c => c.clone()),
             this.block.clone(),
+            this.startPos,
             this.fullText,
             this.line,
             this.error,
@@ -882,7 +888,7 @@ class ConditionsElement extends Element {
 
     clone() {
         return new this.constructor(
-            this.conditions.map(c => c.clone()),
+            this.value.map(c => c.clone()),
             this.error,
         );
     }
@@ -2500,7 +2506,7 @@ ${evaluatedType1} (\`${this.elemsText(right)}\`) and ${evaluatedType2} (\
 }
 
 module.exports = {
-    'ArrayElement': TupleElement,
+    'ArrayElement': ArrayElement,
     'CharElement': CharElement,
     'CommandElement': CommandElement,
     'cleanString': cleanString,

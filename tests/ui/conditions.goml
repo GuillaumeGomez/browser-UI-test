@@ -52,3 +52,18 @@ if (false) {
 }
 assert-variable: (f, "0")
 //~^ ERROR: `1` isn't equal to `0`
+
+define-function: (
+    "test",
+    [],
+    block {
+        assert-variable: (f, "3")
+        if (|f| == "1") {
+            assert-variable: (f, "2")
+        }
+    },
+)
+
+call-function: ("test", {})
+//~^ ERROR: `1` isn't equal to `3`
+//~^^ ERROR: `1` isn't equal to `2`

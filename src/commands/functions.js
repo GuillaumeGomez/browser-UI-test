@@ -89,6 +89,8 @@ function parseCallFunction(parser) {
         return {
             'error': `no function called \`${func_name}\`. To define a function, use \
 the \`define-function\` command`,
+            'line': parser.get_current_command_line(),
+            'fatal_error': true,
         };
     }
     const args = tuple[1].value.getRaw();
@@ -97,6 +99,8 @@ the \`define-function\` command`,
         return {
             'error': `function \`${func_name}\` expected ${expected_args} \
 ${plural('argument', expected_args)}, found ${args.length}`,
+            'line': parser.get_current_command_line(),
+            'fatal_error': true,
         };
     }
 
