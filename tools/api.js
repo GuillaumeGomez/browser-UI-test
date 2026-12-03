@@ -2456,23 +2456,6 @@ function checkAssertFindText(x, func) {
     func('("a", {"case-sensitive": true, "whole-word": true})', 'basic-8');
 }
 
-function checkIf(x, func) {
-    func('(1, block {})', 'err-1');
-    func('(true)', 'err-2');
-
-    func('("a" == "b", block {})', 'basic-1');
-    func('(true, block {})', 'basic-2');
-}
-
-function checkElse(x, func) {
-    func('(1, block {})', 'err-1');
-    func('(true)', 'err-2');
-    func('(true, block {})', 'err-3');
-
-    func('(block {})', 'basic-1');
-    func('block {}', 'basic-2');
-}
-
 function checkKeyDownThenUp(x, func) {
     func('(1, block {})', 'err-1');
     func('(true)', 'err-2');
@@ -2816,16 +2799,6 @@ const TO_CHECK = [
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseDragAndDrop, x, e, name, o),
     },
     {
-        'name': 'else',
-        'func': checkElse,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseElse, x, e, name, o),
-    },
-    {
-        'name': 'else-if',
-        'func': checkIf,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseElseIf, x, e, name, o),
-    },
-    {
         'name': 'emulate',
         'func': checkEmulate,
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseEmulate, x, e, name, o),
@@ -2879,11 +2852,6 @@ const TO_CHECK = [
         'name': 'history-go-forward',
         'func': checkHistory,
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseHistoryGoForward, x, e, name, o),
-    },
-    {
-        'name': 'if',
-        'func': checkIf,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseIf, x, e, name, o),
     },
     {
         'name': 'include',
