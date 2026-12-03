@@ -95,7 +95,7 @@ async function checkRunTestCode(x, func) {
         func,
         ['test', 'let x = true;'],
         [
-            'test... FAILED\n[ERROR] line 1: Unexpected `x` when parsing command (after `let`)\n',
+            'test... FAILED\n[ERROR] line 1: Unexpected `=` (after `let x `)\n',
             1,
         ],
     );

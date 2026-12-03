@@ -117,3 +117,4 @@ assert-window-property: ({"length": 999}, NEAR)
 click: "#non-existent"
 //~^ ERROR: `#non-existent` not found
 assert-document-property: ({"title": "Other"}, ENDS_WITH)
+   assert-document-property   : ({"title": "Other"}, ENDS_WITH)

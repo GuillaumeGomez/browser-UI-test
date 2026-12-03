@@ -7,7 +7,7 @@ functions... FAILED
     at `tests/ui/functions.goml` line 9: The following errors happened (for selector `header`): [expected `a` for key `color`, found `rgb(255, 255, 255)`]: for command `assert-css: ("header", |whole_check|)`
     at <file://$CURRENT_DIR/tests/html_files/elements.html>
 [WARNING] line 22
-    at `tests/ui/functions.goml` line 12: overwriting existing `fn1` function
+    at `tests/ui/functions.goml` line 11: overwriting existing `fn1` function
 [ERROR] line 22
     at `tests/ui/functions.goml` line 15
     at `tests/ui/functions.goml` line 12: The following errors happened (for selector `header`): [No attribute named `color`]: for command `assert-attribute: ("header", {"color": "blue"})`

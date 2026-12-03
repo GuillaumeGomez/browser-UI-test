@@ -109,6 +109,33 @@ You can also compare arrays, tuples and JSON dictionaries:
 {"1": "a"} != {"1": "e"} // computed as true
 ```
 
+## Conditions
+
+Conditions work as follow:
+
+```
+store-value: (variable, "13")
+if (|variable| == "12") {
+    assert: 12 != "false"
+} else if (true) {
+    assert: 13 != "false"
+} else {
+    assert: 14 != "false"
+}
+```
+
+Like one would expect, they can be put in other conditions:
+
+```
+if (true) {
+    if (true) {
+        if (true) {
+            // some code
+        }
+    }
+}
+```
+
 ## Object paths
 
 Some commands allow "object path" argument. In case you want to access children or deeper properties of an object, you will need to use an object path. For example, if you have something like:
@@ -133,22 +160,6 @@ Object paths also work with concatenation and variables:
 
 ```ignore
 |var|."a" + "b"."c"
-```
-
-## Conditions
-
-Conditions are handled through commands `if`, `else-if` and `else`. Example:
-
-```ignore
-if: ("a" != "b", block {
-    // some code
-})
-else-if: ("a" == "b", block {
-    // some code
-})
-else: block {
-    // some code
-}
 ```
 
 ## Command list
@@ -208,8 +219,6 @@ Here's the command list:
  * [`debug`](#debug)
  * [`define-function`](#define-function)
  * [`drag-and-drop`](#drag-and-drop)
- * [`else`](#else)
- * [`else-if`](#else-if)
  * [`emulate`](#emulate)
  * [`emulate-media-features`](#emulate-media-features)
  * [`expect-failure`](#expect-failure)
@@ -220,7 +229,6 @@ Here's the command list:
  * [`go-to`](#go-to)
  * [`history-go-back`](#history-go-back)
  * [`history-go-forward`](#history-go-forward)
- * [`if`](#if)
  * [`include`](#include)
  * [`javascript`](#javascript)
  * [`key-down-then-up`](#key-down-then-up)
@@ -1384,42 +1392,6 @@ drag-and-drop: ((10, 10), "#button") // move the element at (10, 10) to where "#
 drag-and-drop: ((10, 10), (20, 35)) // move the element at (10, 10) to (20, 35)
 ```
 
-#### else
-
-**else** command is the last part of the `if`/`else-if`/`else` commands suite. It runs its block if none of the previous conditions was true. It **must** come right after an `if` or an `else-if` command:
-
-```
-if: ("a" == "b", block { // condition is false so it doesn't enter the block
-    // some code
-})
-else-if: ("a" == "b", block { // condition is false so it doesn't enter the block
-    // some code
-})
-else: block { // Since none of the previous conditions was true, we enter this block
-    // some code
-}
-```
-
-#### else-if
-
-**else-if** command is a part of the `if`/`else-if`/`else` commands suite. It runs its block if none of the previous conditions was true. It **must** come right after an `if` or an `else-if` command:
-
-```
-if: ("a" == "b", block { // condition is false so it doesn't enter the block
-    // some code
-})
-else-if: ("a" == "b", block { // condition is false so it doesn't enter the block
-    // some code
-})
-// None of the previous conditions was true and this condition matched, so we enter this block
-else-if: ("a" == "a", block {
-    // some code
-})
-else: block { // The `else-if` condition was true so it doesn't enter the block
-    // some code
-}
-```
-
 #### emulate
 
 **emulate** command changes the display to look like the targetted device. **It can only be used before the first `go-to` call!** Example:
@@ -1561,22 +1533,6 @@ history-go-forward: 0 // disable timeout, be careful when using it!
 ```
 
 Please note that if no `timeout` is specified, the one from the [`set-timeout`](#set-timeout) command is used.
-
-#### if
-
-**if** command is the first part of the `if`/`else-if`/`else` commands suite. It runs its block if the condition is true:
-
-```
-if: ("a" == "a", block { // Condition is true so it enters the block
-    // some code
-})
-else-if: ("a" == "a", block { // The `if` condition was true so it doesn't enter the block
-    // some code
-})
-else: block { // The `if` condition was true so it doesn't enter the block
-    // some code
-}
-```
 
 #### include
 

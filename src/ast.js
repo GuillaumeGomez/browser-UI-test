@@ -1,4 +1,5 @@
 const {
+    addErrorTo,
     cleanString,
     Element,
     ExpressionsValidator,
@@ -8,6 +9,7 @@ const {
     Parser,
     StringElement,
     VariableElement,
+    ConditionsElement,
 } = require('./parser.js');
 const utils = require('./utils');
 const path = require('path');
@@ -84,83 +86,31 @@ function replaceVariables(elem, variables, functionArgs, forceVariableAsString, 
     return elem;
 }
 
-class CommandNode {
-    constructor(command, commandLine, ast, hasVariable, commandStart, text) {
-        this.commandName = command.toLowerCase();
-        this.line = commandLine;
-        this.ast = ast;
-        this.hasVariable = hasVariable;
-        this.commandStart = commandStart;
-        if (ast.length > 0) {
-            this.argsStart = ast[0].startPos;
-            this.argsEnd = ast[ast.length - 1].endPos;
-        } else {
-            this.argsStart = 0;
-            this.argsEnd = 0;
-        }
-        // Instead of writing `this.text = text`, we use the code below to prevent having `text`
-        // displayed in the console.
-        Object.defineProperty(this, 'text', {
-            enumerable: false,
-            configurable: false,
-            writable: false,
-            value: text,
-        });
-    }
-
-    getInferredAst(variables, functionArgs) {
-        // We clone the AST to not modify the original. And because it's JS, it's super annoying
-        // to do...
-        let inferred = [];
-        const errors = [];
-        if (!this.hasVariable) {
-            inferred = this.ast.map(e => e.clone());
-        } else {
-            for (const elem of this.ast) {
-                const e = replaceVariables(elem.clone(), variables, functionArgs, false, errors);
-                if (e !== null) {
-                    inferred.push(e);
-                }
+function getInferredAst(ast, variables, functionArgs) {
+    // We clone the AST to not modify the original. And because it's JS, it's super annoying
+    // to do...
+    let inferred = [];
+    const errors = [];
+    if (!ast.hasVariable()) {
+        inferred = ast.value.map(e => e.clone());
+    } else {
+        for (const elem of ast.value) {
+            const e = replaceVariables(elem.clone(), variables, functionArgs, false, errors);
+            if (e !== null) {
+                inferred.push(e);
             }
         }
-        if (errors.length === 0) {
-            const validation = new ExpressionsValidator(inferred, true, this.text);
-            if (validation.errors.length !== 0) {
-                errors.push(...validation.errors);
-            }
+    }
+    if (errors.length === 0) {
+        const validation = new ExpressionsValidator(inferred, true, ast.text);
+        if (validation.errors.length !== 0) {
+            errors.push(...validation.errors);
         }
-        return {
-            'ast': inferred,
-            'errors': errors,
-        };
     }
-
-    getOriginalCommand() {
-        let end = this.argsEnd;
-        if (end === 0) {
-            end = this.commandStart + this.commandName.length;
-            while (end < this.text.length && this.text[end] !== ':') {
-                end += 1;
-            }
-            if (end < this.text.length) {
-                // To go beyond the ':'.
-                end += 1;
-            }
-        }
-        return this.text.slice(this.commandStart, end);
-    }
-
-    clone() {
-        const n = new this.constructor(
-            this.commandName,
-            this.line,
-            this.ast.map(e => e.clone()),
-            this.hasVariable,
-            this.commandStart,
-            this.text,
-        );
-        return n;
-    }
+    return {
+        'ast': inferred,
+        'errors': errors,
+    };
 }
 
 class AstLoader {
@@ -198,9 +148,9 @@ class AstLoader {
         const parser = new Parser(text);
         // eslint-disable-next-line no-constant-condition
         while (true) {
-            const ret = parser.parseNextCommand();
-            if (ret.errors !== false) {
-                this.errors.push(...parser.errors);
+            const ret = parser.parseTopLevel();
+            if (ret.errors.length !== 0) {
+                this.errors.push(...ret.errors);
                 if (parser.hasFatalError) {
                     // Only stop parsing if we encounter a fatal error.
                     break;
@@ -208,30 +158,11 @@ class AstLoader {
                 // The errors will be kept so it's fine to not store all commands node since we
                 // will abort before trying to run them. However, we still want to get all parser
                 // errors so we continue.
-            } else if (ret.finished === true) {
+            } else if (ret.ast !== undefined) {
+                this.commands.push(ret.ast);
+            }
+            if (ret.finished === true) {
                 break;
-            } else {
-                const cmd = parser.command.getRaw();
-                if (['else-if', 'else'].includes(cmd)) {
-                    const lastCommand = this.commands.length === 0 ?
-                        '' : this.commands[this.commands.length - 1].commandName;
-                    if (!['if', 'else-if'].includes(lastCommand)) {
-                        this.errors.push(makeError(
-                            `\`${cmd}\` command must be preceded by an \`if\` or an \
-\`else-if\` command`,
-                            ret.commandLine,
-                        ));
-                        return;
-                    }
-                }
-                this.commands.push(new CommandNode(
-                    cmd,
-                    ret.commandLine,
-                    parser.elems,
-                    parser.hasVariable,
-                    parser.commandStart,
-                    text,
-                ));
             }
         }
         if (this.absolutePath !== null) {
@@ -240,6 +171,59 @@ class AstLoader {
                 'errors': this.errors,
             });
         }
+        this.validateAst(this.commands);
+    }
+
+    validateAst(commands) {
+        if (this.errors.length !== 0) {
+            return false;
+        }
+        for (let i = 0; i < commands.length; ++i) {
+            const node = commands[i];
+            if (!node.isCondition()) {
+                continue;
+            }
+
+            if (node.conditionName !== 'if') {
+                addErrorTo(
+                    `Expected command or \`if\`, found \`${node.conditionName}\``,
+                    node.line,
+                    true,
+                    this.errors,
+                );
+                return false;
+            }
+            if (!this.validateAst(node.block.value)) {
+                return false;
+            }
+            // Time to merge all conditions of this level into one `ConditionsElement`.
+            let start = i + 1;
+
+            for (; start < commands.length; ++start) {
+                const cond = commands[start];
+                if (!cond.isCondition()) {
+                    start -= 1;
+                    break;
+                }
+                if (!this.validateAst(cond.block.value)) {
+                    return false;
+                }
+                if (cond.conditionName === 'else if') {
+                    // Nothing to see here, moving on.
+                    continue;
+                } else if (cond.conditionName === 'if') {
+                    // Shouldn't be grouped in the same condition group! So we go back to the
+                    // previous condition item.
+                    start -= 1;
+                }
+                // In this case, the next condition can only be `if` so we stop the current loop
+                // to have the `if` check from above.
+                break;
+            }
+            const conditions = commands.splice(i, start - i + 1);
+            commands.splice(i, 0, new ConditionsElement(conditions));
+        }
+        return true;
     }
 
     hasErrors() {
@@ -249,6 +233,6 @@ class AstLoader {
 
 module.exports = {
     'AstLoader': AstLoader,
-    'CommandNode': CommandNode,
     'replaceVariables': replaceVariables,
+    'getInferredAst': getInferredAst,
 };

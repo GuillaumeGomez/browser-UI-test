@@ -4,6 +4,7 @@ const path = require('path');
 const { EOL } = require('os');
 const process = require('process');
 const {PuppeteerWrapper} = require('./puppeteer-wrapper.js');
+const Module = require('module');
 
 const RESERVED_VARIABLE_NAME = 'CURRENT_DIR';
 const ALLOWED_EMULATE_MEDIA_FEATURES_KEYS = [
@@ -229,6 +230,13 @@ async function waitForConditionTrue(pages, callback) {
     }
 }
 
+function loadContent(content) {
+    const m = new Module();
+    m.paths = [__dirname];
+    m._compile(content, __dirname);
+    return m.exports;
+}
+
 module.exports = {
     'addSlash': addSlash,
     'getCurrentDir': getCurrentDir,
@@ -255,4 +263,5 @@ module.exports = {
     'sleep': sleep,
     'waitForConditionTrue': waitForConditionTrue,
     'ALLOWED_EMULATE_MEDIA_FEATURES_KEYS': ALLOWED_EMULATE_MEDIA_FEATURES_KEYS,
+    'loadContent': loadContent,
 };

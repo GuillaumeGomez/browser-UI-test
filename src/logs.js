@@ -2,6 +2,23 @@ const process = require('process');
 const { EOL } = require('os');
 const { extractFileNameWithoutExtension } = require('./utils.js');
 
+function errorToString(error) {
+    if (typeof error === 'string') {
+        return error.length !== 0 ? error : 'Unknown error (empty error message)';
+    } else if (error instanceof Error) {
+        return error.message.length !== 0 ? error.message : error.toString();
+    } else if (error !== null && typeof error === 'object' && error.message !== undefined) {
+        return errorToString(error.message);
+    }
+    let s;
+    try {
+        s = JSON.stringify(error);
+    } catch (_) {
+        s = String(error);
+    }
+    return `Unknown error (unexpected error value: ${s})`;
+}
+
 function convertMessageFromJson(message) {
     const lineInfo = message.is_line_exact ? 'line' : 'around line';
     let lineDisplay = '';
@@ -77,6 +94,11 @@ class Logs {
     _addLog(level, fileInfo, newLog, { fromLogs = false, url = undefined } = {}) {
         if (Array.isArray(newLog)) {
             newLog = newLog.join(EOL);
+        }
+        if (level === 'error') {
+            // We convert everything to string to ensure an error is not ignored in case there is
+            // a bug in the code.
+            newLog = errorToString(newLog);
         }
         if (typeof newLog !== 'string' || newLog.length === 0) {
             return;

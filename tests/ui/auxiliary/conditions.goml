@@ -1,8 +1,8 @@
 store-value: (a, "0")
 assert-variable: (a, "1")
-if: (true, block {
+if (true) {
     assert-variable: (a, "1")
-})
+}
 
 define-function: ("foo", [], block {
     assert-variable: (a, "1")

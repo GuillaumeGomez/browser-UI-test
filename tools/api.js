@@ -2,6 +2,7 @@ const process = require('process');
 process.env.debug_tests = '1'; // We enable this to get all items from `commands.js`.
 
 const parserFuncs = require('../src/commands.js');
+const { getInferredAst } = require('../src/ast.js');
 const Options = require('../src/options.js').Options;
 const { RESERVED_VARIABLE_NAME } = require('../src/utils.js');
 const {Assert, plural, print, API_OUTPUT} = require('./utils.js');
@@ -77,7 +78,8 @@ function wrapper(callback, x, arg, name, options) {
     if (context.get_parser_errors().length !== 0) {
         res = {'error': context.get_parser_errors().map(e => e.message).join('\n')};
     } else {
-        const inferred = context.get_current_command().getInferredAst(context.variables, new Map());
+        const inferred = getInferredAst(
+            context.get_current_command(), context.variables, new Map());
         if (inferred.errors.length !== 0) {
             res = {'error': inferred.errors.map(e => e.message).join('\n')};
         } else {
@@ -141,7 +143,7 @@ function wrapperDefineFunction(callback, arg, options) {
     if (context.get_parser_errors().length !== 0) {
         return [{'error': context.get_parser_errors().map(e => e.message).join('\n')}, context];
     }
-    const inferred = context.get_current_command().getInferredAst(context.variables, new Map());
+    const inferred = getInferredAst(context.get_current_command(), context.variables, new Map());
     context.elems = inferred.ast;
     return [callback(context, options), context];
 }
@@ -1002,7 +1004,7 @@ call-function: ("hello",{})`,
         // Running `call-function`.
         const context = pcontext.get_current_context();
         const command = pcontext.get_current_command();
-        const inferred = command.getInferredAst(pcontext.variables, context.functionArgs);
+        const inferred = getInferredAst(command, pcontext.variables, context.functionArgs);
         x.assert(inferred.errors.length === 0);
         pcontext.elems = inferred.ast;
         x.assert(parserFuncs.parseCallFunction(pcontext), toCheck);
@@ -1038,7 +1040,7 @@ function checkDefineFunction(x, func) {
                     return {
                         'name': c.commandName,
                         'line': c.line,
-                        'text': c.getOriginalCommand(),
+                        'text': c.fullText,
                     };
                 }),
                 'start_line': value.start_line,
@@ -1497,7 +1499,7 @@ function checkParseContent(x, func) {
     x.assert(
         func(':'),
         [{
-            'message': 'Unexpected `:` when parsing command',
+            'message': 'Unexpected `:`',
             'isFatal': true,
             'line': {'line': 1},
         }],
@@ -1528,9 +1530,8 @@ try {
         'error': 'First command must be `go-to` (`assert-variable`, `assert-variable-false`, ' +
             '`call-function`, `debug`, `define-function`, `emulate`, `emulate-media-features`, ' +
             '`expect-failure`, `fail-on-js-error`, `fail-on-request-error`, `include`, ' +
-            '`if`, `else-if`, `else`, `javascript`, `screenshot-comparison`, ' +
-            '`screenshot-on-failure`, `store-value`, `set-timeout` or `set-window-size` ' +
-            'can be used before)!',
+            '`javascript`, `screenshot-comparison`, `screenshot-on-failure`, `store-value`, ' +
+            '`set-timeout` or `set-window-size` can be used before)!',
         'line': {'backtrace': [{'file': '', 'line': 1}]},
     }]);
     x.assert(func('expect-failure: true\ngo-to: "file:///home"'), [
@@ -2456,23 +2457,6 @@ function checkAssertFindText(x, func) {
     func('("a", {"case-sensitive": true, "whole-word": true})', 'basic-8');
 }
 
-function checkIf(x, func) {
-    func('(1, block {})', 'err-1');
-    func('(true)', 'err-2');
-
-    func('("a" == "b", block {})', 'basic-1');
-    func('(true, block {})', 'basic-2');
-}
-
-function checkElse(x, func) {
-    func('(1, block {})', 'err-1');
-    func('(true)', 'err-2');
-    func('(true, block {})', 'err-3');
-
-    func('(block {})', 'basic-1');
-    func('block {}', 'basic-2');
-}
-
 function checkKeyDownThenUp(x, func) {
     func('(1, block {})', 'err-1');
     func('(true)', 'err-2');
@@ -2816,16 +2800,6 @@ const TO_CHECK = [
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseDragAndDrop, x, e, name, o),
     },
     {
-        'name': 'else',
-        'func': checkElse,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseElse, x, e, name, o),
-    },
-    {
-        'name': 'else-if',
-        'func': checkIf,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseElseIf, x, e, name, o),
-    },
-    {
         'name': 'emulate',
         'func': checkEmulate,
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseEmulate, x, e, name, o),
@@ -2879,11 +2853,6 @@ const TO_CHECK = [
         'name': 'history-go-forward',
         'func': checkHistory,
         'toCall': (x, e, name, o) => wrapper(parserFuncs.parseHistoryGoForward, x, e, name, o),
-    },
-    {
-        'name': 'if',
-        'func': checkIf,
-        'toCall': (x, e, name, o) => wrapper(parserFuncs.parseIf, x, e, name, o),
     },
     {
         'name': 'include',

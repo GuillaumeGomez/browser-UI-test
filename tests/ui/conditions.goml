@@ -1,51 +1,54 @@
 // Checking the `if`, `else-if` and `else` commands.
 
 store-value: (f, "1")
-if: (true, block {
+if (true && |f| == 1) {
     assert-variable: (f, "0")
     //~^ ERROR: `1` isn't equal to `0`
-})
-else-if: (true, block {
+} else if (true) {
     // Should not trigger
     assert-variable: (f, "0")
-})
-else: block {
+} else {
     // Should not trigger
     assert-variable: (f, "0")
 }
 
 // Same but this time we enter `else-if`.
-if: (false, block {
+if (false) {
     // Should not trigger
     assert-variable: (f, "0")
-})
-else-if: (true, block {
+} else if (true) {
     assert-variable: (f, "0")
     //~^ ERROR: `1` isn't equal to `0`
-})
-else: block {
+} else {
     // Should not trigger
     assert-variable: (f, "0")
 }
 
 // Same but this time we enter `else`.
-if: (false, block {
+if (false) {
     // Should not trigger
     assert-variable: (f, "0")
-})
-else-if: (false, block {
+} else if (false) {
     // Should not trigger
     assert-variable: (f, "0")
-})
-else: block {
+} else {
+    assert-variable: (f, "0")
+    //~^ ERROR: `1` isn't equal to `0`
+    if (|f| == "1") {
+        // inner conditions!
+        if (|f| == "1") {
+            assert-variable: (f, "0")
+            //~^ ERROR: `1` isn't equal to `0`
+        }
+    }
     assert-variable: (f, "0")
     //~^ ERROR: `1` isn't equal to `0`
 }
 
 // Check that if no condition is entered, the next command is not skipped.
-if: (false, block {
+if (false) {
     // Should not trigger
     assert-variable: (f, "0")
-})
+}
 assert-variable: (f, "0")
 //~^ ERROR: `1` isn't equal to `0`
