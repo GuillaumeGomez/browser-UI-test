@@ -174,6 +174,20 @@ class AstLoader {
         this.validateAst(this.commands);
     }
 
+    validateArgsAst(args) {
+        // For now, only tuples can contain blocks which in turn can contain conditions, so we only
+        // look into them.
+        for (const arg of args) {
+            if (arg.kind === 'tuple') {
+                for (const sub of arg.value) {
+                    if (sub.kind === 'block') {
+                        this.validateAst(sub.value);
+                    }
+                }
+            }
+        }
+    }
+
     validateAst(commands) {
         if (this.errors.length !== 0) {
             return false;
@@ -181,6 +195,11 @@ class AstLoader {
         for (let i = 0; i < commands.length; ++i) {
             const node = commands[i];
             if (!node.isCondition()) {
+                if (node.isCommand()) {
+                    // A function can have a block as argument, and we need to do the same
+                    // transformation in there.
+                    this.validateArgsAst(node.value);
+                }
                 continue;
             }
 
