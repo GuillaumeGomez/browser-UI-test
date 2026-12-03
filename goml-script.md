@@ -109,6 +109,33 @@ You can also compare arrays, tuples and JSON dictionaries:
 {"1": "a"} != {"1": "e"} // computed as true
 ```
 
+## Conditions
+
+Conditions work as follow:
+
+```
+store-value: (value, "13")
+if (|value| == "12") {
+    assert: 12 != "false"
+} else if (true) {
+    assert: 13 != "false"
+} else {
+    assert: 14 != "false"
+}
+```
+
+Like one would expect, they can be put in other conditions:
+
+```
+if (true) {
+    if (true) {
+        if (true) {
+            // some code
+        }
+    }
+}
+```
+
 ## Object paths
 
 Some commands allow "object path" argument. In case you want to access children or deeper properties of an object, you will need to use an object path. For example, if you have something like:
