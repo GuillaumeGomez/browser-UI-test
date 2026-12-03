@@ -1,6 +1,6 @@
 const process = require('process');
-const { CommandNode } = require('../src/ast.js');
-const { ExpressionsValidator, Parser } = require('../src/parser.js');
+const { getInferredAst } = require('../src/ast.js');
+const { CommandElement, ExpressionsValidator, Parser } = require('../src/parser.js');
 const CssParser = require('../src/css_parser.js').CssParser;
 const {Assert} = require('./utils.js');
 
@@ -10,20 +10,15 @@ function inferredValues(text, variables = null) {
     if (parser.errors.length !== 0) {
         return parser;
     }
-    const command = new CommandNode(
-        '',
-        0,
-        parser.elems,
-        parser.hasVariable,
-        0,
-        text,
-    );
+    const command = new CommandElement('', parser.elems, text, 0);
+    // `getInferredAst` needs the full source text to generate error messages.
+    command.text = text;
     if (variables === null) {
         variables = new Map();
     } else if (!(variables instanceof Map)) {
         variables = new Map(Object.entries(variables));
     }
-    const ret = command.getInferredAst(variables, new Map());
+    const ret = getInferredAst(command, variables, new Map());
     parser.errors.push(...ret.errors);
     if (parser.errors.length !== 0) {
         parser.elems = ret.ast;
@@ -1232,23 +1227,27 @@ function checkJson(x) {
 reload: 
 reload://hello
 assert-css: (".item-left sup", {"color": |color|})`);
-    p.parseNextCommand();
-    x.assert(p.command.value, 'set-local-storage');
-    x.assert(p.elems.length, 1);
-    x.assert(p.elems[0].kind, 'json');
-    p.parseNextCommand();
-    x.assert(p.command.value, 'reload');
-    x.assert(p.elems, []);
-    p.parseNextCommand();
-    x.assert(p.command.value, 'reload');
-    x.assert(p.elems, []);
-    p.parseNextCommand();
-    x.assert(p.command.value, 'assert-css');
-    x.assert(p.elems.length, 1);
-    x.assert(p.elems[0].kind, 'tuple');
-    x.assert(p.elems[0].getRaw().length, 2);
-    x.assert(p.elems[0].getRaw()[0].kind, 'string');
-    x.assert(p.elems[0].getRaw()[1].kind, 'json');
+    let ret = p.parseTopLevel();
+    x.assert(ret.errors, []);
+    x.assert(ret.ast.commandName, 'set-local-storage');
+    x.assert(ret.ast.value.length, 1);
+    x.assert(ret.ast.value[0].kind, 'json');
+    ret = p.parseTopLevel();
+    x.assert(ret.errors, []);
+    x.assert(ret.ast.commandName, 'reload');
+    x.assert(ret.ast.value, []);
+    ret = p.parseTopLevel();
+    x.assert(ret.errors, []);
+    x.assert(ret.ast.commandName, 'reload');
+    x.assert(ret.ast.value, []);
+    ret = p.parseTopLevel();
+    x.assert(ret.errors, []);
+    x.assert(ret.ast.commandName, 'assert-css');
+    x.assert(ret.ast.value.length, 1);
+    x.assert(ret.ast.value[0].kind, 'tuple');
+    x.assert(ret.ast.value[0].getRaw().length, 2);
+    x.assert(ret.ast.value[0].getRaw()[0].kind, 'string');
+    x.assert(ret.ast.value[0].getRaw()[1].kind, 'json');
 
 
     p = new Parser('{true: 1}');
@@ -2241,7 +2240,7 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, ' reload:\n ');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload:');
+    x.assert(p.elems[0].value[0].fullText, 'reload:');
 
     p = new Parser('block{reload:\n}');
     p.parse();
@@ -2251,7 +2250,7 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, 'reload:\n');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload:');
+    x.assert(p.elems[0].value[0].fullText, 'reload:');
 
     p = new Parser('block{assert:\nreload:\n}');
     p.parse();
@@ -2261,8 +2260,8 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, 'assert:\nreload:\n');
     x.assert(p.elems[0].value.length, 2);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'assert:');
-    x.assert(p.elems[0].value[1].getOriginalCommand(), 'reload:');
+    x.assert(p.elems[0].value[0].fullText, 'assert:');
+    x.assert(p.elems[0].value[1].fullText, 'reload:');
 
     // Without backline.
     p = new Parser('block{reload: { "a": 1 }');
@@ -2277,7 +2276,7 @@ function checkBlock(x) {
     p.parse();
     x.assert(
         p.errors[0].message,
-        'expected backline or `}` after `("a")`, found `,` (in `block { ... }`)');
+        'expected `}` or backline after `("a")`, found `,` (in `block { ... }`)');
 
     p = new Parser('block{assert:,reload: ("a") }');
     p.parse();
@@ -2291,7 +2290,7 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, 'reload:');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload:');
+    x.assert(p.elems[0].value[0].fullText, 'reload:');
 
     p = new Parser('block{assert:\nreload:}');
     p.parse();
@@ -2301,8 +2300,8 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, 'assert:\nreload:');
     x.assert(p.elems[0].value.length, 2);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'assert:');
-    x.assert(p.elems[0].value[1].getOriginalCommand(), 'reload:');
+    x.assert(p.elems[0].value[0].fullText, 'assert:');
+    x.assert(p.elems[0].value[1].fullText, 'reload:');
 
     p = new Parser('block{reload: {"a":1}}');
     p.parse();
@@ -2312,7 +2311,7 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, 'reload: {"a":1}');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload: {"a":1}');
+    x.assert(p.elems[0].value[0].fullText, 'reload: {"a":1}');
 
     p = inferredValues('block{ reload: |var| + (|var| * |var2|) }', {'var': 1, 'var2': 5});
     x.assert(p.errors, []);
@@ -2321,7 +2320,7 @@ function checkBlock(x) {
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, ' reload: |var| + (|var| * |var2|) ');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload: |var| + (|var| * |var2|) ');
+    x.assert(p.elems[0].value[0].fullText, 'reload: |var| + (|var| * |var2|) ');
 
     p = new Parser(`block{
 reload: {"a":1}
@@ -2334,7 +2333,7 @@ reload: {"a":1}
     x.assert(p.elems[0].line, 1);
     x.assert(p.elems[0].blockCode, '\nreload: {"a":1}\n// tadam\n');
     x.assert(p.elems[0].value.length, 1);
-    x.assert(p.elems[0].value[0].getOriginalCommand(), 'reload: {"a":1}');
+    x.assert(p.elems[0].value[0].fullText, 'reload: {"a":1}');
 }
 
 function checkObjectPath(x) {

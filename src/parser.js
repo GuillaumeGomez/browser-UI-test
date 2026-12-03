@@ -2495,6 +2495,7 @@ ${evaluatedType1} (\`${this.elemsText(right)}\`) and ${evaluatedType2} (\
 module.exports = {
     'ArrayElement': TupleElement,
     'CharElement': CharElement,
+    'CommandElement': CommandElement,
     'cleanString': cleanString,
     'Element': Element,
     'ExpressionsValidator': ExpressionsValidator,

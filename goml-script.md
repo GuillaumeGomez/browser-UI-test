@@ -114,8 +114,8 @@ You can also compare arrays, tuples and JSON dictionaries:
 Conditions work as follow:
 
 ```
-store-value: (value, "13")
-if (|value| == "12") {
+store-value: (variable, "13")
+if (|variable| == "12") {
     assert: 12 != "false"
 } else if (true) {
     assert: 13 != "false"
