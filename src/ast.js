@@ -193,7 +193,7 @@ class AstLoader {
                 );
                 return false;
             }
-            if (!this.validateAst(node.block)) {
+            if (!this.validateAst(node.block.value)) {
                 return false;
             }
             // Time to merge all conditions of this level into one `ConditionsElement`.
@@ -201,7 +201,11 @@ class AstLoader {
 
             for (; start < commands.length; ++start) {
                 const cond = commands[start];
-                if (!this.validateAst(cond.block)) {
+                if (!cond.isCondition()) {
+                    start -= 1;
+                    break;
+                }
+                if (!this.validateAst(cond.block.value)) {
                     return false;
                 }
                 if (cond.conditionName === 'else if') {
@@ -215,10 +219,7 @@ class AstLoader {
                 // In this case, the next condition can only be `if` so we stop the current loop
                 // to have the `if` check from above.
                 break;
-                // `else if` -> we continue
             }
-            // FIXME: ensure the replacement of all condition elements with one conditions work
-            // as expected.
             const conditions = commands.splice(i, start - i + 1);
             commands.splice(i, 0, new ConditionsElement(conditions));
         }

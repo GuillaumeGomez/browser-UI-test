@@ -830,12 +830,17 @@ class ConditionElement extends Element {
     }
 
     getErrorText() {
+        let out = `${this.conditionName} `;
+        if (this.conditionName !== 'else') {
+            out += `(${this.condExpr.getErrorText()}) `;
+        }
         // Because it'd be too long to display the full block.
-        return `${this.conditionName} (${this.condExpr.getErrorText()}) {\n    ...\n}`;
+        out += '{ ... }';
+        return out;
     }
 
     hasVariable() {
-        return this.block.some(elem => elem.hasVariable());
+        return this.condExpr.some(elem => elem.hasVariable());
     }
 
     clone() {
@@ -1235,7 +1240,7 @@ class Parser {
         const elem = new ConditionElement(
             name,
             condExpr,
-            block,
+            block[0],
             start,
             this.text.substring(start, this.pos + 1),
             conditionLine,

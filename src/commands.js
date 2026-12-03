@@ -369,37 +369,37 @@ class ParserWithContext {
     }
 
     runCondition(condition, context) {
+        if (condition.conditionName === 'else') {
+            return {
+                conditionEvaluation: true,
+            };
+        }
         const inferred = getInferredAst(condition, this.variables, context.functionArgs);
         if (inferred.errors.length !== 0) {
             return {
                 'errors': inferred.errors,
             };
         }
+        this.elems = inferred.ast;
         const ret = validator(this,
             {
-                kind: 'tuple',
-                elements: [
-                    {
-                        kind: 'boolean',
-                    },
-                    {
-                        kind: 'block',
-                    },
-                ],
+                kind: 'boolean',
             },
         );
         if (hasError(ret)) {
             return {
-                'errors': [ret.error],
+                'errors': [{
+                    'message': ret.error,
+                    'line': condition.line,
+                }],
             };
         }
-        const tuple = ret.value.entries;
         const result = loadContent(`\
 const { compareArrayLike, compareJson } = require('command-helpers.js');
 
-function interpreted() {
-    return ${tuple[0].value.value};
-}`).interpred();
+module.exports.interpreted = function() {
+    return ${ret.value.value};
+}`).interpreted();
         return {
             conditionEvaluation: result,
         };
@@ -408,15 +408,14 @@ function interpreted() {
     handleCondition(context, command) {
         // This is a `ConditionsElement`, so it contains all the chained conditions for this
         // condition "block".
-        for (const cond of context.value) {
-            // We always enter with an `if` condition.
-            const ret = this.runCondition(cond.condExpr, context);
+        for (const cond of command.value) {
+            const ret = this.runCondition(cond, context);
             if (ret.errors) {
                 return ret;
             } else if (ret.conditionEvaluation) {
                 this.pushNewContext({
-                    'ast': command.block,
-                    'commands': command.block,
+                    'ast': cond.block,
+                    'commands': cond.block.value,
                     'currentCommand': 0,
                     'functionArgs': new Map(),
                     'ignoreParentBacktrace': true,
@@ -432,9 +431,10 @@ function interpreted() {
 
     get_next_command(pages, increasePos = true) {
         let command;
-        let context = this.get_current_context();
+        let context;
 
-        while (true) {
+        for (;;) {
+            context = this.get_current_context();
             while (context !== null && context.currentCommand >= context.commands.length) {
                 const prevContext = this.contexts.pop();
                 if (prevContext.dropCallback !== undefined) {
