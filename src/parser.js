@@ -846,8 +846,9 @@ class ConditionElement extends Element {
     clone() {
         return new this.constructor(
             this.conditionName,
-            this.condExpr.clone(),
+            this.condExpr.map(c => c.clone()),
             this.block.clone(),
+            this.startPos,
             this.fullText,
             this.line,
             this.error,

@@ -384,7 +384,7 @@ class ParserWithContext {
             return {
                 'errors': [{
                     'message': ret.error,
-                    'line': condition.line,
+                    'line': this.get_current_command_line(),
                 }],
             };
         }
