@@ -1126,10 +1126,11 @@ class Parser {
                     'errors': [this.errors[this.errors.length - 1]],
                     'finished': true,
                 };
-            } else if (command.getRaw().includes(' ')) {
-                const extra = command.getRaw().split(' ').filter(s => s.length > 0)[1];
+            }
+            const parts = command.getRaw().split(' ').filter(s => s.length > 0);
+            if (parts.length > 1) {
                 this.setParserError(
-                    `Unexpected \`${extra}\` (after \`${command.getRaw()})\``,
+                    `Unexpected \`${parts[1]}\` (after \`${parts[0]})\``,
                     true,
                 );
                 return {
@@ -1137,6 +1138,12 @@ class Parser {
                     'finished': true,
                 };
             }
+            // We cleanup the whitespace characters because we allow to have whitespace characters
+            // because of `else if`.
+            // FIXME: it's ugly, so to clean things up, first parse the ident, then check what comes
+            // next.
+            command.endPos = command.startPos + parts[0].length;
+            command.value = parts[0];
             return this.parseCommand(start, endChars, command, line);
         } else {
             return this.parseCondition(start, command.getRaw(), line);
