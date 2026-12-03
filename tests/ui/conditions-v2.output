@@ -1,9 +1,0 @@
-=> Running 1 doc-ui test...
-conditions-v2... FAILED
-[ERROR] line 5: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-[ERROR] line 20: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-[ERROR] line 35: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-[ERROR] line 40: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-[ERROR] line 44: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-[ERROR] line 53: The following errors happened: [`1` isn't equal to `0`]: for command `assert-variable: (f, "0")`
-<= doc-ui tests done: 0 succeeded, 1 failed, 0 filtered out
