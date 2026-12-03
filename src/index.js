@@ -361,10 +361,9 @@ async function runAllCommands(loaded, logs, options, browser) {
                 break;
             } else if (command['errors'] !== undefined && command['errors'].length > 0) {
                 for (const error of command['errors']) {
-                    logs.error(
-                        getFileInfo(context_parser, error['line']),
-                        error['message'],
-                    );
+                    const line = error !== null && typeof error === 'object' ?
+                        error['line'] : context_parser.get_current_command_line();
+                    logs.error(getFileInfo(context_parser, line), error);
                 }
                 break;
             }
