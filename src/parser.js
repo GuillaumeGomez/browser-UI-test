@@ -383,6 +383,47 @@ function getArticleKind(kind) {
     return (contains ? 'an ' : 'a ') + kind;
 }
 
+// Takes an array of commands as input and merge `Condition` elements into `Conditions`.
+function validateAndMergeConditions(commands) {
+    for (let i = 0; i < commands.length; ++i) {
+        const node = commands[i];
+        if (!node.isCondition()) {
+            continue;
+        }
+
+        if (node.conditionName !== 'if') {
+            return {
+                'error': `Expected command or \`if\`, found \`${node.conditionName}\``,
+                'line': node.line,
+            };
+        }
+        // Time to merge all conditions of this level into one `ConditionsElement`.
+        let start = i + 1;
+
+        for (; start < commands.length; ++start) {
+            const cond = commands[start];
+            if (!cond.isCondition()) {
+                start -= 1;
+                break;
+            }
+            if (cond.conditionName === 'else if') {
+                // Nothing to see here, moving on.
+                continue;
+            } else if (cond.conditionName === 'if') {
+                // Shouldn't be grouped in the same condition group! So we go back to the
+                // previous condition item.
+                start -= 1;
+            }
+            // In this case, the next condition can only be `if` so we stop the current loop
+            // to have the `if` check from above.
+            break;
+        }
+        const conditions = commands.splice(i, start - i + 1);
+        commands.splice(i, 0, new ConditionsElement(conditions));
+    }
+    return {};
+}
+
 class Element {
     constructor(kind, value, startPos, endPos, fullText, line, error = null) {
         this.kind = kind;
@@ -1940,6 +1981,15 @@ found \`${el.getErrorText()}\` (${el.getArticleKind()})`;
             ),
             pushTo,
         );
+        const ret = validateAndMergeConditions(commandNodes);
+        if (ret.error !== undefined) {
+            addErrorTo(
+                ret.error,
+                ret.line,
+                true,
+                this.errors,
+            );
+        }
 
         // We set back the values before the `block` parsing.
         this.command = command;
@@ -2527,4 +2577,5 @@ module.exports = {
     'VariableElement': VariableElement,
     'addErrorTo': addErrorTo,
     'ConditionsElement': ConditionsElement,
+    'validateAndMergeConditions': validateAndMergeConditions,
 };
