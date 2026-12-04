@@ -9,7 +9,7 @@ const {
     Parser,
     StringElement,
     VariableElement,
-    ConditionsElement,
+    validateAndMergeConditions,
 } = require('./parser.js');
 const utils = require('./utils');
 const path = require('path');
@@ -171,78 +171,17 @@ class AstLoader {
                 'errors': this.errors,
             });
         }
-        this.validateAst(this.commands);
-    }
-
-    validateArgsAst(args) {
-        // For now, only tuples can contain blocks which in turn can contain conditions, so we only
-        // look into them.
-        for (const arg of args) {
-            if (arg.kind === 'tuple') {
-                for (const sub of arg.value) {
-                    if (sub.kind === 'block') {
-                        this.validateAst(sub.value);
-                    }
-                }
-            }
-        }
-    }
-
-    validateAst(commands) {
-        if (this.errors.length !== 0) {
-            return false;
-        }
-        for (let i = 0; i < commands.length; ++i) {
-            const node = commands[i];
-            if (!node.isCondition()) {
-                if (node.isCommand()) {
-                    // A function can have a block as argument, and we need to do the same
-                    // transformation in there.
-                    this.validateArgsAst(node.value);
-                }
-                continue;
-            }
-
-            if (node.conditionName !== 'if') {
+        if (!this.hasErrors()) {
+            const ret = validateAndMergeConditions(this.commands);
+            if (ret.error !== undefined) {
                 addErrorTo(
-                    `Expected command or \`if\`, found \`${node.conditionName}\``,
-                    node.line,
+                    ret.error,
+                    ret.line,
                     true,
                     this.errors,
                 );
-                return false;
             }
-            if (!this.validateAst(node.block.value)) {
-                return false;
-            }
-            // Time to merge all conditions of this level into one `ConditionsElement`.
-            let start = i + 1;
-
-            for (; start < commands.length; ++start) {
-                const cond = commands[start];
-                if (!cond.isCondition()) {
-                    start -= 1;
-                    break;
-                }
-                if (!this.validateAst(cond.block.value)) {
-                    return false;
-                }
-                if (cond.conditionName === 'else if') {
-                    // Nothing to see here, moving on.
-                    continue;
-                } else if (cond.conditionName === 'if') {
-                    // Shouldn't be grouped in the same condition group! So we go back to the
-                    // previous condition item.
-                    start -= 1;
-                }
-                // In this case, the next condition can only be `if` so we stop the current loop
-                // to have the `if` check from above.
-                break;
-            }
-            const conditions = commands.splice(i, start - i + 1);
-            commands.splice(i, 0, new ConditionsElement(conditions));
         }
-        return true;
     }
 
     hasErrors() {
