@@ -248,6 +248,16 @@ async function checkOptions(x) {
     await x.assertTry(() => options.parseArguments(['--timeout', '10']), [], true);
     x.assert(options.timeout, 10);
 
+    x.assert(options.retriesOnFailureCount, 0);
+    await x.assertTry(() => options.parseArguments(['--retries-on-failure-count']), [],
+        'Missing count after `--retries-on-failure-count` option');
+    await x.assertTry(() => options.parseArguments(['--retries-on-failure-count', 'hoho']), [],
+        '`--retries-on-failure-count` expected an integer, found `hoho`');
+    await x.assertTry(() => options.parseArguments(['--retries-on-failure-count', '-1']), [],
+        'Number of failure retries for `--retries-on-failure-count` cannot be < 0!');
+    await x.assertTry(() => options.parseArguments(['--retries-on-failure-count', '10']), [], true);
+    x.assert(options.retriesOnFailureCount, 10);
+
     x.assert(options.permissions, []);
     await x.assertTry(() => options.parseArguments(['--permission']), [],
         'Missing permission name after `--permission` option');
