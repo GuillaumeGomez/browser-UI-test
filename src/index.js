@@ -664,23 +664,54 @@ async function innerRunTests(logs, options, browser, showNbThreads) {
             optionsCopy.testFiles.push(file);
             optionsCopy.validate();
 
-            const callback = innerRunTestCode(
-                testName,
-                file,
-                optionsCopy,
-                browser,
-                false,
-                false,
-                { logs: logs.shallowClone() },
-            ).then(out => {
-                const [output, nbFailures] = out;
-                logs.appendLogs(output);
-                if (nbFailures === 0) {
-                    successes += 1;
+            const callback = (async() => {
+                let remainingRetries = optionsCopy.retriesOnFailureCount;
+                try {
+                    for (;;) {
+                        const [output, nbFailures] = await innerRunTestCode(
+                            testName,
+                            file,
+                            optionsCopy,
+                            browser,
+                            false,
+                            false,
+                            { logs: logs.shallowClone() },
+                        );
+                        if (nbFailures === 0) {
+                            successes += 1;
+                            // If `pauseOnError` is `true`, we don't want to retry multiple times.
+                            if (remainingRetries < optionsCopy.retriesOnFailureCount &&
+                                !optionsCopy.pauseOnError
+                            ) {
+                                const fileInfo = {'file': file};
+                                const nb = optionsCopy.retriesOnFailureCount - remainingRetries;
+                                let end = 'ies';
+                                if (nb === 1) {
+                                    end = 'y';
+                                }
+                                logs.info(fileInfo, `Test passed after ${nb} retr${end}`);
+                            }
+                        } else if (remainingRetries > 0) {
+                            remainingRetries -= 1;
+                            // We don't append the logs in this case.
+                            continue;
+                        } else if (optionsCopy.retriesOnFailureCount > 0) {
+                            const fileInfo = {'file': file};
+                            const nb = optionsCopy.retriesOnFailureCount;
+                            let end = 'ies';
+                            if (nb === 1) {
+                                end = 'y';
+                            }
+                            logs.info(fileInfo, `Test still failed after ${nb} retr${end}`);
+                        }
+                        logs.appendLogs(output);
+                        break;
+                    }
+                } catch (err) {
+                    // If there is an exception, we don't retry as something went very wrong.
+                    logs.error(getFileInfoFromPath(testName), err);
                 }
-            }).catch(err => {
-                logs.error(getFileInfoFromPath(testName), err);
-            }).finally(() => {
+            })().finally(() => {
                 // We now remove the promise from the testsQueue.
                 testsQueue.splice(testsQueue.indexOf(callback), 1);
             });

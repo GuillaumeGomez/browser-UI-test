@@ -214,6 +214,18 @@ async function checkFailedTestName(x) {
 
 async function checkCompactDisplayFormat(x) {
     const options = getOptionsWithFilter('assert-c');
+
+    await runDisplayTests(x, options, 'compact-display.output');
+}
+
+async function checkRetryOnFailure(x) {
+    const options = getOptionsWithFilter('assert-css-color.goml');
+    options.retriesOnFailureCount = 2;
+
+    await runDisplayTests(x, options, 'retry-on-failure.output');
+}
+
+async function runDisplayTests(x, options, outputFile) {
     const browser = await utils.loadPuppeteer(options);
 
     // We replace stdout and stderr.
@@ -246,7 +258,7 @@ async function checkCompactDisplayFormat(x) {
     } else {
         x.assertOrBlessIntoFile(
             output.replaceAll(`file://${utils.getCurrentDir()}`, 'file://$CURRENT_DIR'),
-            'tests/compact-display/compact-display.output',
+            path.join('tests/display', outputFile),
         );
     }
 
@@ -368,6 +380,7 @@ async function checkUi(x) {
             x, 'tests/ui/screenshot-on-failure-failure.png', 'screenshot-on-failure.goml');
 
         await runIfMatches(x, 'compact-display-format', checkCompactDisplayFormat);
+        await runIfMatches(x, 'retry-on-failure', checkRetryOnFailure);
         await runIfMatches(x, 'failed-test-name', checkFailedTestName);
         await runIfMatches(x, 'backtrace', checkBacktrace);
     });

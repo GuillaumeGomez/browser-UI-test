@@ -69,6 +69,12 @@ class Logs {
         this.nbTests = null;
         this.ranTests = [];
         this.nbErrors = 0;
+        // Used for the `retriesOnFailureCount` option. It allows to discard previous test runs
+        // without printing anything on stdout and only keep the last.
+        this.deferDisplay = false;
+        // Sadly we need this one to display the compact display and tests information as they're
+        // not stored in `this.logs`.
+        this.pendingDisplay = [];
 
         if (options !== undefined) {
             this.jsonOutput = options.isJsonOutput();
@@ -86,7 +92,7 @@ class Logs {
         ret.showDebug = this.showDebug;
         ret.displayCompact = this.displayCompact;
         ret.nbTests = this.nbTests;
-        ret.ranTests = this.ranTests;
+        ret.deferDisplay = true;
 
         return ret;
     }
@@ -149,7 +155,18 @@ class Logs {
         } else {
             this.logs.push(newLog);
         }
-        if (this.showLogs === true && showLog) {
+        if (showLog) {
+            this.displayLog(newLog);
+        }
+    }
+
+    displayLog(newLog) {
+        if (this.deferDisplay) {
+            this.pendingDisplay.push({ 'log': newLog });
+            return;
+        }
+        const isInfo = newLog.level === 'info';
+        if (this.showLogs === true) {
             if (this.jsonOutput) {
                 process.stdout.write(JSON.stringify(newLog) + EOL);
             } else if (newLog.ignoreCompact === true ||
@@ -186,6 +203,14 @@ class Logs {
         for (const log of other.logs) {
             this.append(log, { showLog: false, fromLogs: true });
         }
+        for (const action of other.pendingDisplay) {
+            if (action.log !== undefined) {
+                this.displayLog(action.log);
+            } else {
+                this.updateCompactDisplay(action.fileInfo, action.success);
+            }
+        }
+        other.pendingDisplay = [];
     }
 
     clear() {
@@ -202,6 +227,10 @@ class Logs {
     }
 
     updateCompactDisplay(fileInfo, success) {
+        if (this.deferDisplay) {
+            this.pendingDisplay.push({ fileInfo, success });
+            return;
+        }
         const file = getTestFile(fileInfo);
         this.ranTests.push(file);
         if (!this.isCompactDisplay()) {

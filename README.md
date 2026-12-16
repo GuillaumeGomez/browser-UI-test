@@ -230,6 +230,7 @@ The list of fields of the `Options` class is the following:
  * `onPageCreatedCallback`: callback which is called when a new puppeteer page is created. It provides the puppeteer `page` and the test name as arguments
  * `pauseOnError`: will pause indefinitely if an error occurs.
  * `permissions`: list of permissions to enable (you can see the full list by running with `--show-permissions`)
+ * `retriesOnFailureCount`: how many times you want a test to be retried if it failed (0 by default)
  * `runId`: id to be used for failed images extension ('test' by default)
  * `showText`: disable text invisibility (be careful when using it!)
  * `testFiles`: list of `.goml` files' path to be run

@@ -1,0 +1,11 @@
+=> Running 1 doc-ui test...
+
+F                                                  (1/1)
+
+======== tests/ui/assert-css-color.goml ========
+
+[ERROR] line 8: `show-text: true` needs to be used before checking for `color` (otherwise the browser doesn't compute it)
+
+
+<= doc-ui tests done: 0 succeeded, 1 failed, 93 filtered out
+

@@ -89,6 +89,7 @@ class Options {
         this.messageFormat = 'human';
         this.displayFormat = 'normal';
         this.filters = [];
+        this.retriesOnFailureCount = 0;
         // Enabled by default!
         this.failOnRequestError = true;
         this.executablePath = null;
@@ -131,6 +132,7 @@ class Options {
         copy.messageFormat = this.messageFormat.slice();
         copy.displayFormat = this.displayFormat.slice();
         copy.filters = this.filters.slice();
+        copy.retriesOnFailureCount = this.retriesOnFailureCount;
         return copy;
     }
 
@@ -416,6 +418,22 @@ class Options {
                     this.variables.set(name, utils.escapeBackslahes(value));
                 },
             }],
+            ['--retries-on-failure-count', {
+                'help': 'How many times a test should be retried in case it failed (0 by default)',
+                'extra': '[count]',
+                'handler': () => {
+                    const count = oneArg('count');
+                    const name = '--retries-on-failure-count';
+                    if (/^-?\d+$/.test(count)) {
+                        this.retriesOnFailureCount = parseInt(count);
+                    } else {
+                        throw new Error(`\`${name}\` expected an integer, found \`${count}\``);
+                    }
+                    if (this.retriesOnFailureCount < 0) {
+                        throw new Error(`Number of failure retries for \`${name}\` cannot be < 0!`);
+                    }
+                },
+            }],
             ['--version', {
                 'help': 'Show the current version of the framework',
                 'handler': () => {
@@ -516,6 +534,7 @@ class Options {
         validateField('incognito', 'boolean');
         validateField('emulate', 'string');
         validateField('timeout', 'number');
+        validateField('retriesOnFailureCount', 'number');
         validateField('testFiles', 'array');
         validateField('extensions', 'array');
         validateField('permissions', 'array');
