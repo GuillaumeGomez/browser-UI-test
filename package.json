@@ -44,6 +44,6 @@
         "@babel/core": "^7.11.0",
         "@babel/eslint-parser": "^7.5.4",
         "@iarna/toml": "2.2.5",
-        "eslint": "^8.49.0"
+        "eslint": "^10.16.0"
     }
 }
